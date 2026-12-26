@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ViddeSkann – mål rommet med telefonen</title>
+<meta name="description" content="ViddeSkann måler rom med kameraet på Android-telefonen (AR i Chrome): hjørner, takhøyde, dører og vinduer. Fila åpnes i ViddeArch som ekte vegger, dører, vinduer og rom.">
+<meta name="theme-color" content="#0d1020">
+<link rel="icon" href="../hove.png">
+<style>
+:root{--bg:#0d1020;--card:#161a30;--line:#262b4a;--txt:#e8eaf6;--mut:#9ca3c4;--a:#4f46e5;--b:#8b5cf6;--ok:#22c55e;--feil:#ef4444}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.start{max-width:560px;margin:0 auto;padding:28px 20px 60px;line-height:1.55}
+.start h1{font-size:1.7rem;margin:.2em 0 .1em;letter-spacing:-.02em}
+.start h1 span{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;color:transparent}
+.start p,.start li{color:var(--mut)}
+.start ol{padding-left:1.2em}
+.knapp{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;padding:14px 20px;font:600 1rem inherit;font-family:inherit;color:#fff;background:linear-gradient(90deg,var(--a),var(--b));cursor:pointer}
+.knapp.sek{background:#262b4a}
+.knapp:disabled{opacity:.45}
+.melding{margin:14px 0;padding:12px 14px;border-radius:12px;background:#2a1720;color:#fecaca;display:none}
+.lagret{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);display:none}
+.lagret b{color:var(--txt)}
+select{font:inherit;padding:8px;border-radius:10px;background:#1c2040;color:var(--txt);border:1px solid var(--line)}
+#ar{position:fixed;inset:0;display:none;pointer-events:none}
+#ar.på{display:block}
+#ar .topp{position:absolute;left:10px;right:10px;top:10px;pointer-events:auto;background:rgba(13,16,32,.82);backdrop-filter:blur(8px);border-radius:14px;padding:10px 12px;font-size:.95rem}
+#ar .topp b{display:block;font-size:1rem}
+#ar .topp small{color:var(--mut)}
+#ar .tall{position:absolute;left:50%;top:50%;transform:translate(-50%,22px);background:rgba(13,16,32,.75);padding:3px 9px;border-radius:9px;font:600 .9rem ui-monospace,monospace;white-space:nowrap}
+#ar .bunn{position:absolute;left:8px;right:8px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
+#ar .bunn button{border:0;border-radius:12px;padding:12px 14px;font:600 .95rem inherit;font-family:inherit;color:#fff;background:rgba(38,43,74,.92)}
+#ar .bunn button.hoved{background:linear-gradient(90deg,var(--a),var(--b));padding:16px 22px;font-size:1.05rem}
+#ar .bunn button:disabled{opacity:.4}
+#ar .kryss{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#ar .kryss.av{border-color:var(--feil)}
+#ar input{width:84px;font:inherit;padding:10px;border-radius:10px;border:0}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div class="start" id="startside">
+  <img src="../hove.png" alt="" width="40" height="40" style="border-radius:10px">
+  <h1><span>ViddeSkann</span></h1>
+  <p id="t-ingress"></p>
+  <ol id="t-steg"></ol>
+  <div class="melding" id="melding"></div>
+  <p><button class="knapp" id="startknapp" disabled></button></p>
+  <p><label><span id="t-sprak"></span> <select id="sprak"><option value="nb">Norsk</option><option value="en">English</option><option value="de">Deutsch</option><option value="pl">Polski</option></select></label></p>
+  <div class="lagret" id="lagret"><b id="t-ferdig"></b><p id="oppsummering"></p><p><button class="knapp" id="lastned"></button></p><p><button class="knapp sek" id="nytt"></button></p></div>
+  <p style="font-size:.85rem" id="t-krav"></p>
+</div>
+<div id="ar">
+  <div class="topp"><b id="steg"></b><small id="hjelp"></small></div>
+  <div class="kryss" id="kryss"></div>
+  <div class="tall" id="tall"></div>
+  <div class="bunn" id="bunn"></div>
+</div>
+<script type="module">
+import * as THREE from "three";
+
+// ---------------------------------------------------------------- språk (norsk, engelsk, tysk, polsk)
+const T = {
+  nb: {
+    ingress: "Mål rommet med kameraet på telefonen. Fila åpnes i ViddeArch med Fil → Romskanning og blir ekte vegger, dører, vinduer og rom.",
+    steg: ["Pek kameraet mot gulvet og beveg telefonen litt til sirkelen blir hvit.", "Trykk «Hjørne» i hvert hjørne av rommet, der gulvet møter veggene, og trykk «Lukk rommet».", "Mål takhøyden: sikt på overkanten av en vegg og trykk «Mål», eller skriv høyden inn.", "Trykk to motsatte hjørner på hver dør, hvert vindu og hver åpning (nederst og øverst).", "Ta neste rom i samme runde, så henger rommene sammen. Trykk «Ferdig» og last ned fila."],
+    start: "Start måling", sprak: "Språk", ferdigTittel: "Målingen er ferdig", lastned: "Last ned fila til ViddeArch", nytt: "Mål et nytt rom",
+    krav: "Krever en Android-telefon med Google Play-tjenester for AR (ARCore) og Chrome. Ingenting lastes opp – fila lagres bare på telefonen.",
+    ikkeAR: "Denne telefonen eller nettleseren støtter ikke AR. Åpne siden i Chrome på en Android-telefon og installer «Google Play-tjenester for AR» fra Play-butikken.",
+    ikkeHttps: "Siden må åpnes over https.", startFeil: "AR-økten kunne ikke startes: ",
+    s_gulv: "1 · Hjørner i gulvet", h_gulv: "Sikt på et hjørne der gulvet møter veggen, og trykk «Hjørne». Gå rundt i rommet.",
+    s_hoyde: "2 · Takhøyde", h_hoyde: "Sikt på overkanten av en vegg og trykk «Mål», eller skriv høyden.",
+    s_apning: "3 · Dører og vinduer", h_apning: "Velg type, sikt på det ene nedre hjørnet og trykk, så det motsatte øvre hjørnet.", h_apning2: "Sikt på det motsatte øvre hjørnet og trykk.",
+    hjorne: "Hjørne", lukk: "Lukk rommet", angre: "Angre", maal: "Mål", ok: "OK", dor: "Dør", vindu: "Vindu", apningT: "Åpning", nesteRom: "Neste rom", ferdig: "Ferdig", avbryt: "Avslutt",
+    finner: "Finner gulvet …", rett: "Rette vinkler", rom: "rom", vegger: "vegger", dorer: "dører", vinduer: "vinduer", apninger: "åpninger",
+    ingenRom: "Ingen rom er målt ennå.", for_faa: "Rommet trenger minst tre hjørner.", ingenVegg: "Fant ingen vegg ved punktet – sikt på veggen der åpningen er.",
+    hoydeM: "Takhøyde (m)", filnavn: "rom", romNr: "Rom",
+  },
+  en: {
+    ingress: "Measure the room with the phone camera. Open the file in ViddeArch with File → Room scan to get real walls, doors, windows and rooms.",
+    steg: ["Point the camera at the floor and move the phone a little until the circle turns white.", "Tap “Corner” in each corner of the room, where the floor meets the walls, then tap “Close room”.", "Measure the ceiling height: aim at the top edge of a wall and tap “Measure”, or type the height.", "Tap two opposite corners of each door, window and opening (bottom and top).", "Measure the next room in the same session so the rooms line up. Tap “Done” and download the file."],
+    start: "Start measuring", sprak: "Language", ferdigTittel: "Measuring is done", lastned: "Download the file for ViddeArch", nytt: "Measure a new room",
+    krav: "Requires an Android phone with Google Play Services for AR (ARCore) and Chrome. Nothing is uploaded – the file is saved only on the phone.",
+    ikkeAR: "This phone or browser does not support AR. Open the page in Chrome on an Android phone and install “Google Play Services for AR” from the Play Store.",
+    ikkeHttps: "The page must be opened over https.", startFeil: "The AR session could not start: ",
+    s_gulv: "1 · Floor corners", h_gulv: "Aim at a corner where the floor meets the wall and tap “Corner”. Walk around the room.",
+    s_hoyde: "2 · Ceiling height", h_hoyde: "Aim at the top edge of a wall and tap “Measure”, or type the height.",
+    s_apning: "3 · Doors and windows", h_apning: "Choose the type, aim at one lower corner and tap, then at the opposite upper corner.", h_apning2: "Aim at the opposite upper corner and tap.",
+    hjorne: "Corner", lukk: "Close room", angre: "Undo", maal: "Measure", ok: "OK", dor: "Door", vindu: "Window", apningT: "Opening", nesteRom: "Next room", ferdig: "Done", avbryt: "Exit",
+    finner: "Finding the floor …", rett: "Right angles", rom: "rooms", vegger: "walls", dorer: "doors", vinduer: "windows", apninger: "openings",
+    ingenRom: "No rooms have been measured yet.", for_faa: "The room needs at least three corners.", ingenVegg: "No wall found at the point – aim at the wall where the opening is.",
+    hoydeM: "Ceiling height (m)", filnavn: "room", romNr: "Room",
+  },
+  de: {
+    ingress: "Messen Sie den Raum mit der Handykamera. Öffnen Sie die Datei in ViddeArch mit Datei → Raumscan, dann entstehen echte Wände, Türen, Fenster und Räume.",
+    steg: ["Richten Sie die Kamera auf den Boden und bewegen Sie das Handy etwas, bis der Kreis weiß wird.", "Tippen Sie in jeder Raumecke, wo der Boden auf die Wände trifft, auf „Ecke“ und dann auf „Raum schließen“.", "Raumhöhe messen: auf die Oberkante einer Wand zielen und „Messen“ tippen oder die Höhe eingeben.", "Tippen Sie zwei gegenüberliegende Ecken jeder Tür, jedes Fensters und jeder Öffnung (unten und oben).", "Messen Sie den nächsten Raum in derselben Sitzung, damit die Räume zusammenpassen. Tippen Sie „Fertig“ und laden Sie die Datei herunter."],
+    start: "Messung starten", sprak: "Sprache", ferdigTittel: "Die Messung ist fertig", lastned: "Datei für ViddeArch herunterladen", nytt: "Neuen Raum messen",
+    krav: "Erfordert ein Android-Handy mit Google Play-Dienste für AR (ARCore) und Chrome. Nichts wird hochgeladen – die Datei wird nur auf dem Handy gespeichert.",
+    ikkeAR: "Dieses Handy oder dieser Browser unterstützt kein AR. Öffnen Sie die Seite in Chrome auf einem Android-Handy und installieren Sie „Google Play-Dienste für AR“ aus dem Play Store.",
+    ikkeHttps: "Die Seite muss über https geöffnet werden.", startFeil: "Die AR-Sitzung konnte nicht starten: ",
+    s_gulv: "1 · Bodenecken", h_gulv: "Zielen Sie auf eine Ecke, wo der Boden auf die Wand trifft, und tippen Sie „Ecke“. Gehen Sie durch den Raum.",
+    s_hoyde: "2 · Raumhöhe", h_hoyde: "Zielen Sie auf die Oberkante einer Wand und tippen Sie „Messen“, oder geben Sie die Höhe ein.",
+    s_apning: "3 · Türen und Fenster", h_apning: "Typ wählen, auf eine untere Ecke zielen und tippen, dann auf die gegenüberliegende obere Ecke.", h_apning2: "Zielen Sie auf die gegenüberliegende obere Ecke und tippen Sie.",
+    hjorne: "Ecke", lukk: "Raum schließen", angre: "Rückgängig", maal: "Messen", ok: "OK", dor: "Tür", vindu: "Fenster", apningT: "Öffnung", nesteRom: "Nächster Raum", ferdig: "Fertig", avbryt: "Beenden",
+    finner: "Boden wird gesucht …", rett: "Rechte Winkel", rom: "Räume", vegger: "Wände", dorer: "Türen", vinduer: "Fenster", apninger: "Öffnungen",
+    ingenRom: "Es wurde noch kein Raum gemessen.", for_faa: "Der Raum braucht mindestens drei Ecken.", ingenVegg: "Keine Wand am Punkt gefunden – zielen Sie auf die Wand mit der Öffnung.",
+    hoydeM: "Raumhöhe (m)", filnavn: "raum", romNr: "Raum",
+  },
+  pl: {
+    ingress: "Zmierz pomieszczenie aparatem telefonu. Otwórz plik w ViddeArch przez Plik → Skan pomieszczenia, a powstaną prawdziwe ściany, drzwi, okna i pomieszczenia.",
+    steg: ["Skieruj aparat na podłogę i lekko poruszaj telefonem, aż okrąg zrobi się biały.", "Stuknij „Narożnik” w każdym narożniku pomieszczenia, gdzie podłoga styka się ze ścianami, potem „Zamknij pomieszczenie”.", "Zmierz wysokość: wyceluj w górną krawędź ściany i stuknij „Zmierz” albo wpisz wysokość.", "Stuknij dwa przeciwległe narożniki każdych drzwi, okna i otworu (na dole i na górze).", "Zmierz następne pomieszczenie w tej samej sesji, aby pomieszczenia do siebie pasowały. Stuknij „Gotowe” i pobierz plik."],
+    start: "Rozpocznij pomiar", sprak: "Język", ferdigTittel: "Pomiar zakończony", lastned: "Pobierz plik do ViddeArch", nytt: "Zmierz nowe pomieszczenie",
+    krav: "Wymaga telefonu z Androidem z Usługami Google Play dla AR (ARCore) i Chrome. Nic nie jest wysyłane – plik zapisuje się tylko w telefonie.",
+    ikkeAR: "Ten telefon lub przeglądarka nie obsługuje AR. Otwórz stronę w Chrome na telefonie z Androidem i zainstaluj „Usługi Google Play dla AR” ze Sklepu Play.",
+    ikkeHttps: "Stronę trzeba otworzyć przez https.", startFeil: "Nie udało się uruchomić sesji AR: ",
+    s_gulv: "1 · Narożniki podłogi", h_gulv: "Wyceluj w narożnik, gdzie podłoga styka się ze ścianą, i stuknij „Narożnik”. Obejdź pomieszczenie.",
+    s_hoyde: "2 · Wysokość pomieszczenia", h_hoyde: "Wyceluj w górną krawędź ściany i stuknij „Zmierz” albo wpisz wysokość.",
+    s_apning: "3 · Drzwi i okna", h_apning: "Wybierz typ, wyceluj w dolny narożnik i stuknij, potem w przeciwległy górny narożnik.", h_apning2: "Wyceluj w przeciwległy górny narożnik i stuknij.",
+    hjorne: "Narożnik", lukk: "Zamknij pomieszczenie", angre: "Cofnij", maal: "Zmierz", ok: "OK", dor: "Drzwi", vindu: "Okno", apningT: "Otwór", nesteRom: "Następne pomieszczenie", ferdig: "Gotowe", avbryt: "Zakończ",
+    finner: "Szukanie podłogi …", rett: "Kąty proste", rom: "pomieszczeń", vegger: "ścian", dorer: "drzwi", vinduer: "okien", apninger: "otworów",
+    ingenRom: "Nie zmierzono jeszcze żadnego pomieszczenia.", for_faa: "Pomieszczenie potrzebuje co najmniej trzech narożników.", ingenVegg: "Nie znaleziono ściany w tym punkcie – wyceluj w ścianę z otworem.",
+    hoydeM: "Wysokość (m)", filnavn: "pomieszczenie", romNr: "Pomieszczenie",
+  },
+};
+const lagretSprak = (() => { try { return localStorage.getItem("viddeskann-sprak"); } catch { return null; } })();
+let L = lagretSprak || (navigator.language || "nb").slice(0, 2);
+if (!T[L]) L = (["no", "nn"].includes(L) ? "nb" : "en");
+const t = (k) => T[L][k] ?? T.nb[k];
+const $ = (id) => document.getElementById(id);
+function tekster() {
+  document.documentElement.lang = L === "nb" ? "nb" : L;
+  $("t-ingress").textContent = t("ingress");
+  $("t-steg").innerHTML = ""; for (const s of t("steg")) { const li = document.createElement("li"); li.textContent = s; $("t-steg").appendChild(li); }
+  $("startknapp").textContent = t("start"); $("t-sprak").textContent = t("sprak"); $("t-krav").textContent = t("krav");
+  $("t-ferdig").textContent = t("ferdigTittel"); $("lastned").textContent = t("lastned"); $("nytt").textContent = t("nytt");
+  $("sprak").value = L;
+}
+$("sprak").addEventListener("change", (e) => { L = e.target.value; try { localStorage.setItem("viddeskann-sprak", L); } catch {} tekster(); oppsummer(); });
+tekster();
+const visFeil = (m) => { $("melding").textContent = m; $("melding").style.display = "block"; };
+
+// ---------------------------------------------------------------- støtte
+if (!window.isSecureContext) visFeil(t("ikkeHttps"));
+else if (!navigator.xr) visFeil(t("ikkeAR"));
+else navigator.xr.isSessionSupported("immersive-ar").then((ja) => { if (ja) $("startknapp").disabled = false; else visFeil(t("ikkeAR")); }).catch(() => visFeil(t("ikkeAR")));
+
+// ---------------------------------------------------------------- tilstand
+// et rom: hjørner i gulvet (meter, Y opp, samme koordinatsystem for alle rom i økten), takhøyde og åpninger
+let rom = [];          // ferdige rom
+let cur = null;        // rommet som måles: { hjorner: [Vector3], hoyde, apninger: [{ art, a, b }] }
+let fase = "gulv";     // gulv | hoyde | apning
+let apningArt = "door";
+let apningA = null;    // første hjørne av åpningen
+let rette = true;
+let gulvY = null;      // høyden på gulvet i økten (første hjørne)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+renderer.domElement.style.display = "none";
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const kamera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 50);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444466, 1.2));
+const sikte = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.065, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+sikte.matrixAutoUpdate = false; sikte.visible = false; scene.add(sikte);
+const tegnGruppe = new THREE.Group(); scene.add(tegnGruppe);
+const lilla = new THREE.LineBasicMaterial({ color: 0x8b5cf6 }), gronn = new THREE.LineBasicMaterial({ color: 0x22c55e }), gul = new THREE.LineBasicMaterial({ color: 0xfacc15 });
+const prikk = new THREE.MeshBasicMaterial({ color: 0x8b5cf6 });
+
+let okt = null, refRom = null, visRom = null, hitKilde = null, sisteTreff = null;
+
+function treffPunkt() { return sisteTreff ? new THREE.Vector3().setFromMatrixPosition(sisteTreff) : null; }
+
+// rette vinkler: ny vegg legges på 0/90/180/270 grader mot første vegg når den er innenfor 8 grader
+function rettAv(p) {
+  const h = cur.hjorner; if (!rette || h.length < 2) return p;
+  const ref = Math.atan2(h[1].z - h[0].z, h[1].x - h[0].x);
+  const forr = h[h.length - 1];
+  const dx = p.x - forr.x, dz = p.z - forr.z, L0 = Math.hypot(dx, dz); if (L0 < 0.05) return p;
+  let v = Math.atan2(dz, dx) - ref; const q = Math.round(v / (Math.PI / 2)) * (Math.PI / 2);
+  if (Math.abs(v - q) > (8 * Math.PI) / 180) return p;
+  const vv = ref + q; return new THREE.Vector3(forr.x + Math.cos(vv) * L0, p.y, forr.z + Math.sin(vv) * L0);
+}
+
+function vegger(r) { const h = r.hjorner, ut = []; for (let i = 0; i < h.length; i++) ut.push([h[i], h[(i + 1) % h.length]]); return ut; }
+
+// nærmeste vegg (i planet) til et punkt, med avstanden langs veggen
+function naermesteVegg(r, p) {
+  let best = null;
+  vegger(r).forEach(([a, b], i) => {
+    const dx = b.x - a.x, dz = b.z - a.z, L0 = Math.hypot(dx, dz) || 1;
+    const s = ((p.x - a.x) * dx + (p.z - a.z) * dz) / L0;
+    const d = Math.abs((p.x - a.x) * dz - (p.z - a.z) * dx) / L0;
+    if (s > -0.2 && s < L0 + 0.2 && (!best || d < best.d)) best = { i, s, d, L: L0 };
+  });
+  return best && best.d < 0.5 ? best : null;
+}
+
+function linje(pts, mat) { const g = new THREE.BufferGeometry().setFromPoints(pts); return new THREE.Line(g, mat); }
+
+function tegn() {
+  tegnGruppe.clear();
+  const alle = cur ? [...rom, cur] : rom;
+  for (const r of alle) {
+    const y0 = gulvY ?? 0, H = r.hoyde || 0;
+    const pts = r.hjorner.map((p) => new THREE.Vector3(p.x, y0, p.z));
+    if (pts.length) { for (const p of pts) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.025, 12, 8), prikk); m.position.copy(p); tegnGruppe.add(m); } }
+    if (pts.length > 1) tegnGruppe.add(linje(r.lukket ? [...pts, pts[0]] : pts, r === cur ? lilla : gronn));
+    if (r.lukket && H > 0) {
+      const topp = pts.map((p) => p.clone().setY(y0 + H)); tegnGruppe.add(linje([...topp, topp[0]], r === cur ? lilla : gronn));
+      for (const p of pts) tegnGruppe.add(linje([p, p.clone().setY(y0 + H)], r === cur ? lilla : gronn));
+    }
+    for (const a of r.apninger) {
+      const [w0, w1] = vegger(r)[a.vegg]; const ux = (w1.x - w0.x), uz = (w1.z - w0.z), Lw = Math.hypot(ux, uz) || 1;
+      const P = (s, y) => new THREE.Vector3(w0.x + (ux / Lw) * s, y0 + y, w0.z + (uz / Lw) * s);
+      tegnGruppe.add(linje([P(a.s0, a.bunn), P(a.s1, a.bunn), P(a.s1, a.topp), P(a.s0, a.topp), P(a.s0, a.bunn)], gul));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- knapper i AR
+function knapper() {
+  const b = $("bunn"); b.innerHTML = "";
+  const k = (tekst, fn, kl, av) => { const e = document.createElement("button"); e.textContent = tekst; if (kl) e.className = kl; if (av) e.disabled = true; e.addEventListener("click", (ev) => { ev.stopPropagation(); fn(); oppdater(); }); b.appendChild(e); return e; };
+  if (fase === "gulv") {
+    k(t("hjorne"), leggHjorne, "hoved", !sisteTreff);
+    k(t("angre"), () => { cur.hjorner.pop(); tegn(); }, "", !cur.hjorner.length);
+    k(t("lukk"), lukkRom, "", cur.hjorner.length < 3);
+    k((rette ? "✓ " : "") + t("rett"), () => { rette = !rette; });
+    k(t("avbryt"), avslutt);
+  } else if (fase === "hoyde") {
+    k(t("maal"), maalHoyde, "hoved", !sisteTreff);
+    const inp = document.createElement("input"); inp.type = "number"; inp.step = "0.01"; inp.min = "1.5"; inp.max = "8"; inp.value = (cur.hoyde || 2.4).toFixed(2); inp.title = t("hoydeM");
+    inp.addEventListener("click", (e) => e.stopPropagation()); b.appendChild(inp);
+    k(t("ok"), () => { const v = parseFloat(String(inp.value).replace(",", ".")); if (v > 1.5 && v < 8) { cur.hoyde = v; fase = "apning"; tegn(); } });
+  } else {
+    for (const [art, navn] of [["door", t("dor")], ["window", t("vindu")], ["opening", t("apningT")]]) k((apningArt === art ? "● " : "") + navn, () => { apningArt = art; apningA = null; });
+    k(apningA ? t("hjorne") + " 2" : t("hjorne") + " 1", leggApningPunkt, "hoved", !sisteTreff);
+    k(t("angre"), () => { if (apningA) apningA = null; else cur.apninger.pop(); tegn(); });
+    k(t("nesteRom"), () => { rom.push(cur); nyttRom(); tegn(); });
+    k(t("ferdig"), () => { rom.push(cur); cur = null; avslutt(); });
+  }
+}
+function oppdater() {
+  if (!cur) return;
+  $("steg").textContent = t(fase === "gulv" ? "s_gulv" : fase === "hoyde" ? "s_hoyde" : "s_apning") + "  ·  " + t("romNr") + " " + (rom.length + 1);
+  $("hjelp").textContent = !sisteTreff ? t("finner") : fase === "gulv" ? t("h_gulv") : fase === "hoyde" ? t("h_hoyde") : apningA ? t("h_apning2") : t("h_apning");
+  $("kryss").className = "kryss" + (sisteTreff ? "" : " av");
+  knapper();
+}
+function nyttRom() { cur = { hjorner: [], hoyde: rom.length ? rom[rom.length - 1].hoyde : 2.4, apninger: [], lukket: false }; fase = "gulv"; apningA = null; }
+
+function leggHjorne() {
+  let p = treffPunkt(); if (!p) return;
+  if (gulvY === null) gulvY = p.y;
+  p = rettAv(new THREE.Vector3(p.x, gulvY, p.z));
+  cur.hjorner.push(p); tegn();
+}
+function lukkRom() { if (cur.hjorner.length < 3) return; cur.lukket = true; fase = "hoyde"; tegn(); }
+function maalHoyde() { const p = treffPunkt(); if (!p) return; const h = p.y - (gulvY ?? 0); if (h > 1.5 && h < 8) { cur.hoyde = Math.round(h * 100) / 100; fase = "apning"; tegn(); } }
+function leggApningPunkt() {
+  const p = treffPunkt(); if (!p) return;
+  if (!apningA) { apningA = p; return; }
+  const w = naermesteVegg(cur, apningA); if (!w) { $("hjelp").textContent = t("ingenVegg"); apningA = null; return; }
+  const w2 = naermesteVegg(cur, p);
+  const [a, b] = vegger(cur)[w.i]; const dx = b.x - a.x, dz = b.z - a.z, Lw = Math.hypot(dx, dz) || 1;
+  const s2 = ((p.x - a.x) * dx + (p.z - a.z) * dz) / Lw;
+  const y0 = gulvY ?? 0;
+  let bunn = Math.min(apningA.y, p.y) - y0, topp = Math.max(apningA.y, p.y) - y0;
+  if (apningArt === "door" || bunn < 0.08) bunn = 0;
+  topp = Math.min(topp, cur.hoyde - 0.02);
+  const s0 = Math.max(0, Math.min(w.s, s2)), s1 = Math.min(Lw, Math.max(w.s, s2));
+  if (s1 - s0 > 0.2 && topp - bunn > 0.2) cur.apninger.push({ art: apningArt, vegg: w.i, s0, s1, bunn, topp });
+  void w2; apningA = null; tegn();
+}
+
+// ---------------------------------------------------------------- AR-økten
+$("startknapp").addEventListener("click", async () => {
+  try {
+    okt = await navigator.xr.requestSession("immersive-ar", { requiredFeatures: ["hit-test"], optionalFeatures: ["dom-overlay", "local-floor"], domOverlay: { root: $("ar") } });
+  } catch (e) { visFeil(t("startFeil") + (e && e.message ? e.message : e)); return; }
+  rom = []; gulvY = null; nyttRom();
+  $("ar").classList.add("på"); $("startside").style.display = "none"; renderer.domElement.style.display = "block";
+  renderer.xr.setReferenceSpaceType("local");
+  await renderer.xr.setSession(okt);
+  refRom = await okt.requestReferenceSpace("local");
+  visRom = await okt.requestReferenceSpace("viewer");
+  hitKilde = await okt.requestHitTestSource({ space: visRom });
+  okt.addEventListener("end", () => { hitKilde = null; okt = null; $("ar").classList.remove("på"); $("startside").style.display = "block"; renderer.domElement.style.display = "none"; renderer.setAnimationLoop(null); oppsummer(); });
+  // trykk hvor som helst på skjermen (utenfor knappene og feltene) = hovedknappen; trykk på knappene blir ikke AR-trykk
+  okt.addEventListener("select", hovedTrykk);
+  for (const id of ["bunn", "steg", "hjelp"]) $(id).addEventListener("beforexrselect", (e) => e.preventDefault());
+  renderer.setAnimationLoop(ramme);
+  oppdater();
+});
+function hovedTrykk() { if (!cur) return; if (fase === "gulv") leggHjorne(); else if (fase === "hoyde") maalHoyde(); else leggApningPunkt(); oppdater(); }
+function avslutt() { if (cur && cur.lukket && !rom.includes(cur)) rom.push(cur); cur = null; okt?.end(); }
+
+let sistOpp = 0;
+function ramme(tid, frame) {
+  if (frame && hitKilde) {
+    const treff = frame.getHitTestResults(hitKilde);
+    const hadde = !!sisteTreff;
+    if (treff.length) { const pose = treff[0].getPose(refRom); sisteTreff = new THREE.Matrix4().fromArray(pose.transform.matrix); sikte.visible = true; sikte.matrix.copy(sisteTreff); }
+    else { sisteTreff = null; sikte.visible = false; }
+    if (hadde !== !!sisteTreff || tid - sistOpp > 250) { sistOpp = tid; visTall(); if (hadde !== !!sisteTreff) oppdater(); }
+  }
+  renderer.render(scene, kamera);
+}
+function visTall() {
+  const p = treffPunkt(); let s = "";
+  if (p && cur) {
+    if (fase === "gulv" && cur.hjorner.length) { const q = rettAv(new THREE.Vector3(p.x, gulvY ?? p.y, p.z)), f = cur.hjorner[cur.hjorner.length - 1]; s = (Math.hypot(q.x - f.x, q.z - f.z)).toFixed(2) + " m"; }
+    else if (fase === "hoyde") s = (p.y - (gulvY ?? 0)).toFixed(2) + " m";
+    else if (fase === "apning" && apningA) { s = Math.hypot(p.x - apningA.x, p.z - apningA.z).toFixed(2) + " × " + Math.abs(p.y - apningA.y).toFixed(2) + " m"; }
+  }
+  $("tall").textContent = s; $("tall").style.display = s ? "block" : "none";
+}
+
+// ---------------------------------------------------------------- fila til ViddeArch (samme form som en romskanning: flater med mål og 4×4-matrise, Y opp)
+const nyId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).toUpperCase();
+function flate(c, ux, uz, w, h, kategori, forelder) {
+  const nx = -uz, nz = ux;
+  const d = { identifier: nyId(), dimensions: [w, h, 0], transform: [ux, 0, uz, 0, 0, 1, 0, 0, nx, 0, nz, 0, c.x, c.y, c.z, 1], category: kategori, confidence: { high: {} } };
+  if (forelder) d.parentIdentifier = forelder;
+  return d;
+}
+function tilFil() {
+  const y0 = gulvY ?? 0;
+  const ut = { kilde: "ViddeSkann", versjon: 1, rooms: [] };
+  for (const r of rom.filter((x) => x.lukket && x.hjorner.length >= 3)) {
+    const R = { identifier: nyId(), walls: [], doors: [], windows: [], openings: [], objects: [] };
+    const ids = [];
+    for (const [a, b] of vegger(r)) {
+      const dx = b.x - a.x, dz = b.z - a.z, Lw = Math.hypot(dx, dz) || 1;
+      const f = flate({ x: (a.x + b.x) / 2, y: y0 + r.hoyde / 2, z: (a.z + b.z) / 2 }, dx / Lw, dz / Lw, Lw, r.hoyde, { wall: {} });
+      R.walls.push(f); ids.push(f.identifier);
+    }
+    for (const o of r.apninger) {
+      const [a, b] = vegger(r)[o.vegg]; const dx = b.x - a.x, dz = b.z - a.z, Lw = Math.hypot(dx, dz) || 1, ux = dx / Lw, uz = dz / Lw, sm = (o.s0 + o.s1) / 2;
+      const c = { x: a.x + ux * sm, y: y0 + (o.bunn + o.topp) / 2, z: a.z + uz * sm };
+      const kat = o.art === "door" ? { door: { isOpen: false } } : o.art === "window" ? { window: {} } : { opening: {} };
+      const f = flate(c, ux, uz, o.s1 - o.s0, o.topp - o.bunn, kat, ids[o.vegg]);
+      (o.art === "door" ? R.doors : o.art === "window" ? R.windows : R.openings).push(f);
+    }
+    ut.rooms.push(R);
+  }
+  return ut;
+}
+function oppsummer() {
+  const ok = rom.filter((x) => x.lukket && x.hjorner.length >= 3);
+  if (!ok.length) { $("lagret").style.display = "none"; return; }
+  const n = (k) => ok.reduce((s, r) => s + r.apninger.filter((a) => a.art === k).length, 0);
+  const areal = ok.map((r) => { let A = 0; const h = r.hjorner; for (let i = 0; i < h.length; i++) { const p = h[i], q = h[(i + 1) % h.length]; A += p.x * q.z - q.x * p.z; } return Math.abs(A / 2); });
+  $("oppsummering").textContent = `${ok.length} ${t("rom")} (${areal.map((a) => a.toFixed(1).replace(".", L === "en" ? "." : ",") + " m²").join(", ")}) · ${ok.reduce((s, r) => s + r.hjorner.length, 0)} ${t("vegger")} · ${n("door")} ${t("dorer")} · ${n("window")} ${t("vinduer")} · ${n("opening")} ${t("apninger")}`;
+  $("lagret").style.display = "block";
+}
+$("lastned").addEventListener("click", () => {
+  const data = tilFil(); if (!data.rooms.length) { visFeil(t("ingenRom")); return; }
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const a = document.createElement("a"); const d = new Date();
+  a.download = `${t("filnavn")}-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}.json`;
+  a.href = URL.createObjectURL(blob); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+});
+$("nytt").addEventListener("click", () => { rom = []; oppsummer(); $("startknapp").click(); });
+window.addEventListener("resize", () => { renderer.setSize(window.innerWidth, window.innerHeight); });
+// til test uten telefon: lag fila fra oppgitte hjørner
+window.__viddeskann = { settRom: (r, y) => { rom = r.map((x) => ({ ...x, hjorner: x.hjorner.map((p) => new THREE.Vector3(p[0], y || 0, p[1])), lukket: true })); gulvY = y || 0; oppsummer(); }, tilFil };
+</script>
+</body>
+</html>
