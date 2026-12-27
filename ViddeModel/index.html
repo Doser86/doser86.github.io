@@ -97,7 +97,7 @@
       <tr><th>System</th><th>File</th></tr>
       <tr><td>Windows</td><td><a href="https://github.com/Doser86/ViddeModel/releases/latest">ViddeModel Setup .exe</a></td></tr>
       <tr><td>macOS</td><td><a href="https://github.com/Doser86/ViddeModel/releases/latest">.dmg (Intel &amp; Apple Silicon)</a></td></tr>
-      <tr><td>Linux</td><td><a href="https://github.com/Doser86/ViddeModel/releases/latest">.deb · .rpm · Flatpak · AppImage</a></td></tr>
+      <tr><td>Linux</td><td><a data-repo="Doser86/ViddeModel" data-fil="\.deb$" href="https://github.com/Doser86/ViddeModel/releases/latest">.deb</a> (Ubuntu, Debian, Zorin, Mint) · <a data-repo="Doser86/ViddeModel" data-fil="\.rpm$" href="https://github.com/Doser86/ViddeModel/releases/latest">.rpm</a> (Fedora) · <a data-repo="Doser86/ViddeModel" data-fil="\.flatpak$" href="https://github.com/Doser86/ViddeModel/releases/latest">Flatpak</a> (Bazzite, Fedora Atomic) · <a data-repo="Doser86/ViddeModel" data-fil="\.AppImage$" href="https://github.com/Doser86/ViddeModel/releases/latest">AppImage</a></td></tr>
     </table>
     <p style="margin-top:14px;color:var(--mut)">Using the <strong>MTN-reg</strong> portal? Sign in with your MTN-reg user to open models from your projects and send quantities to Kalkyle.</p>
   </section>
@@ -108,5 +108,11 @@
     <a href="https://doser86.github.io/">All Vidde apps</a>
   </footer>
 </div>
+<script>
+// Nedlastingsknappene peker rett på filen i siste utgivelse. Svarer ikke GitHub, går knappen til utgivelsessiden.
+(function(){var r={};document.querySelectorAll("a[data-repo]").forEach(function(a){(r[a.dataset.repo]=r[a.dataset.repo]||[]).push(a)});
+Object.keys(r).forEach(function(repo){fetch("https://api.github.com/repos/"+repo+"/releases/latest").then(function(x){return x.json()}).then(function(d){
+r[repo].forEach(function(a){var re=new RegExp(a.dataset.fil);var f=(d.assets||[]).find(function(x){return re.test(x.name)});if(f)a.href=f.browser_download_url;});}).catch(function(){});});})();
+</script>
 </body>
 </html>
